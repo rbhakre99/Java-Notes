@@ -42,8 +42,6 @@ Interpreter executes bytecode. JIT identifies hot code and compiles it using run
 - What does javac do? Generates class-file bytecode.
 - What is bytecode? Intermediate instructions executed by a JVM.
 - What are linking stages? Verification, preparation and resolution.
-- Can Kotlin/Scala run on JVM? Yes, when compiled to compatible bytecode.
-- What is main? The conventional entry point: public static void main(String[] args).
 
 **Quick revision:** JDK develops; JRE is the runtime concept; JVM executes bytecode; lifecycle is loading/linking/initialization; interpreter and JIT both participate.
 
@@ -81,8 +79,7 @@ Object-oriented programming organizes software around objects that combine **sta
 
 ### 3.1 Encapsulation — what, why and how?
 
-**Definition:** Encapsulation bundles data and the methods that operate on that data inside a class, while restricting direct access to internal state. Java commonly uses private fields and carefully designed public methods.
-
+**Definition:** Encapsulation is wrapping the data (variables) and code acting on the data (methods) together as a single unit. In encapsulation, the variables of a class will be hidden from other classes, and can be accessed only through the methods of their current class. Therefore, it is also known as data hiding.
 **Why do we need encapsulation?**
 
 Imagine an Order has a total amount and a status. If these fields are public, any class can assign a negative total or mark an unpaid order as DELIVERED. Every caller must remember all business rules; one caller may validate correctly while another forgets.
