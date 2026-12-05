@@ -33,13 +33,6 @@ java Hello
 
 Execution: source → javac → class-file bytecode → class loading → linking → initialization → execution engine → OS/hardware.
 
-- Loading: class loader locates and loads class definitions.
-- Linking: verification checks bytecode; preparation allocates static fields and assigns default values; resolution resolves symbolic references as needed.
-- Initialization: static field initializers and static blocks execute in textual order.
-- Execution: JVM interprets bytecode and may JIT-compile frequently executed code to native machine instructions.
-
-Class loaders: Bootstrap loads core platform classes; Platform loads platform libraries; Application/System loads application classes. Parent delegation generally asks the parent first, helping avoid duplicate core classes. Custom class loaders support plugin isolation.
-
 Interpreter executes bytecode. JIT identifies hot code and compiles it using runtime profiling and optimizations. JVM can de-optimize if assumptions change.
 
 **Interview follow-ups**
