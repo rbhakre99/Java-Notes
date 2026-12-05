@@ -70,66 +70,682 @@ Floating-point types are approximate. Use BigDecimal for exact decimal business 
 ---
 
 ## 3. OOP Principles
-**Priority: P1**
+**Priority: P1 — detailed**
 
-Object-oriented programming models software using objects that combine state and behavior. The four pillars are encapsulation, abstraction, inheritance and polymorphism.
+Object-oriented programming organizes software around objects that combine **state** (data) and **behavior** (operations). Its four pillars are encapsulation, abstraction, inheritance and polymorphism.
 
-### Encapsulation
-Keep state and operations together and control access to internal data. Use private fields and validated public methods. Encapsulation is not merely generating getters/setters; unrestricted setters may expose state without protecting invariants.
+- **Encapsulation:** protects an object's state and controls how it can change.
+- **Abstraction:** exposes essential behavior while hiding implementation complexity.
+- **Inheritance:** reuses/specializes behavior through an is-a relationship.
+- **Polymorphism:** lets callers use a common type while different objects provide different behavior.
+
+### 3.1 Encapsulation — what, why and how?
+
+**Definition:** Encapsulation bundles data and the methods that operate on that data inside a class, while restricting direct access to internal state. Java commonly uses private fields and carefully designed public methods.
+
+**Why do we need encapsulation?**
+
+Imagine an Order has a total amount and a status. If these fields are public, any class can assign a negative total or mark an unpaid order as DELIVERED. Every caller must remember all business rules; one caller may validate correctly while another forgets.
+
+Encapsulation moves those rules into the class that owns the data:
+
+1. **Protects invariants:** the object controls which states are valid (e.g. quantity must be positive; a cancelled order cannot be shipped).
+2. **Centralizes validation:** callers use meaningful operations such as addItem, cancel or markPaid rather than repeating checks.
+3. **Reduces coupling:** callers depend on public operations, not internal fields or data structures.
+4. **Allows implementation changes:** an internal ArrayList could become a HashMap without changing callers, provided the public contract remains stable.
+5. **Improves maintainability and testing:** rules have one owner and can be tested at the class boundary.
+6. **Can support safer concurrency:** controlled operations can later be synchronized or made atomic where required. Private alone does not make an object thread-safe.
+
+**Example — protect a bank account balance**
+
 ~~~java
-class BankAccount {
-    private double balance;
-    public void deposit(double amount) {
-        if (amount <= 0) throw new IllegalArgumentException();
-        balance += amount;
+public class BankAccount {
+    private final String accountNumber;
+    private BigDecimal balance;
+
+    public BankAccount(String accountNumber, BigDecimal openingBalance) {
+        if (accountNumber == null || accountNumber.isBlank()) {
+            throw new IllegalArgumentException("Account number is required");
+        }
+        if (openingBalance == null || openingBalance.signum() < 0) {
+            throw new IllegalArgumentException("Opening balance cannot be negative");
+        }
+        this.accountNumber = accountNumber;
+        this.balance = openingBalance;
     }
-    public double getBalance() { return balance; }
-}
-~~~
-Benefits: protects invariants, reduces coupling, centralizes validation and allows implementation changes.
 
-### Abstraction
-Expose what an object does, hide how it does it. Interfaces and abstract classes are common mechanisms.
-~~~java
-interface PaymentService {
-    void pay(double amount);
-}
-class UpiPaymentService implements PaymentService {
-    public void pay(double amount) {
-        System.out.println("UPI payment: " + amount);
+    public void deposit(BigDecimal amount) {
+        requirePositive(amount);
+        balance = balance.add(amount);
+    }
+
+    public void withdraw(BigDecimal amount) {
+        requirePositive(amount);
+        if (balance.compareTo(amount) < 0) {
+            throw new IllegalStateException("Insufficient balance");
+        }
+        balance = balance.subtract(amount);
+    }
+
+    public BigDecimal getBalance() {
+        return balance; // BigDecimal is immutable, so returning it is safe
+    }
+
+    public String getAccountNumber() {
+        return accountNumber;
+    }
+
+    private void requirePositive(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be positive");
+        }
     }
 }
 ~~~
 
-### Inheritance
-A subclass extends a superclass and specializes behavior. Java supports single class inheritance, but a class can implement multiple interfaces. Use inheritance for a genuine is-a relationship; avoid deep, rigid hierarchies.
+The caller cannot assign a negative balance directly. It must request a deposit or withdrawal, and the account validates the operation.
 
-### Polymorphism
-One contract can have multiple implementations.
-- Compile-time: overload resolution.
-- Runtime: overridden instance method dispatch based on actual object.
+**Does encapsulation mean adding getters and setters to every field?**
+
+No. A public setter for every private field can expose the same uncontrolled mutation through methods:
+
 ~~~java
-class Animal { void sound() { System.out.println("Animal"); } }
-class Dog extends Animal {
-    @Override void sound() { System.out.println("Bark"); }
+public void setBalance(BigDecimal balance) {
+    this.balance = balance; // no validation: invariant is still unprotected
 }
-Animal animal = new Dog();
-animal.sound(); // Bark
 ~~~
-Reference type determines accessible members at compile time; runtime object determines overridden instance-method implementation. Fields and static methods are not dynamically overridden.
 
-### Composition vs inheritance
-Inheritance: Developer is an Employee. Composition: Order has a PaymentProcessor. Prefer composition when behavior can be assembled from collaborators; it reduces coupling and improves testing.
+Expose only operations that make business sense. A balance may have a getter, but it should usually change through deposit and withdraw, not setBalance.
 
-### SOLID connection
-- SRP: one reason to change.
-- OCP: extend behavior without repeatedly modifying stable code.
-- LSP: subtypes honor base contracts.
-- ISP: focused interfaces.
-- DIP: high-level policy depends on abstractions.
+**Encapsulation with mutable objects — defensive copying**
 
-**Follow-ups:** Java has no multiple inheritance of classes; private methods are not overridden; constructors are not inherited; static methods are hidden, not overridden; use composition for flexible behavior.
+A private field is not enough if a mutable object is returned directly. The caller could mutate the internal object without calling a method.
 
+~~~java
+public final class OrderDetails {
+    private final List<String> items;
+
+    public OrderDetails(List<String> items) {
+        this.items = new ArrayList<>(items); // defensive copy on input
+    }
+
+    public List<String> getItems() {
+        return List.copyOf(items); // unmodifiable snapshot on output
+    }
+}
+~~~
+
+Without the input copy, the constructor's caller could modify its original list. Without output protection, a caller could modify the internal list. For mutable elements, a shallow list copy may not be enough; copy the elements too when required.
+
+**Interview answer — “Why is encapsulation needed?”**
+
+“I use encapsulation to protect an object's valid state. Instead of allowing other classes to directly change fields, I keep the state private and expose meaningful operations. Those operations validate business rules, prevent invalid transitions, reduce coupling and let me change internal implementation without affecting callers. It is not just private fields with getters and setters; it is controlled access to state.”
+
+### 3.2 Abstraction — what, why and from whom do we hide implementation?
+
+**Definition:** Abstraction exposes the essential behavior an object offers while hiding the internal steps and complexity used to perform it. Interfaces and abstract classes are common Java mechanisms.
+
+**Why do we need abstraction?**
+
+Suppose an application supports UPI, card and net-banking payments. The checkout flow should only need to say “process this payment”. It should not need to know how a UPI request is signed, how a card gateway token is generated, or how a bank API is called.
+
+~~~java
+public interface PaymentGateway {
+    PaymentResult pay(BigDecimal amount);
+}
+
+public class CheckoutService {
+    private final PaymentGateway paymentGateway;
+
+    public CheckoutService(PaymentGateway paymentGateway) {
+        this.paymentGateway = paymentGateway;
+    }
+
+    public PaymentResult checkout(BigDecimal amount) {
+        return paymentGateway.pay(amount);
+    }
+}
+~~~
+
+One implementation could call a UPI provider; another could call a card provider. CheckoutService works with the contract and does not need provider-specific workflow details.
+
+**“From whom are you hiding the implementation details?”**
+
+You are hiding them from the **consumer/calling code that uses the abstraction**—for example, CheckoutService, a controller, or another module. You are not necessarily hiding them from the developer who implements or maintains the payment provider.
+
+- The caller knows **what operation is available**: pay(amount).
+- The implementation class knows **how it is performed**: API endpoint, authentication, request mapping, retries, provider-specific response parsing, etc.
+- The caller is insulated from those details and can use another implementation without changing its own logic.
+
+Abstraction is about managing complexity and reducing dependency, not about security or secrecy. If a detail must be secured, use proper access control and security mechanisms; an interface does not protect secrets.
+
+**Example — different payment implementations**
+
+~~~java
+public interface PaymentGateway {
+    PaymentResult pay(BigDecimal amount);
+}
+
+public class UpiGateway implements PaymentGateway {
+    @Override
+    public PaymentResult pay(BigDecimal amount) {
+        // Provider-specific UPI request, authentication and response handling
+        System.out.println("Calling UPI provider");
+        return PaymentResult.success();
+    }
+}
+
+public class CardGateway implements PaymentGateway {
+    @Override
+    public PaymentResult pay(BigDecimal amount) {
+        // Provider-specific card tokenization and gateway integration
+        System.out.println("Calling card provider");
+        return PaymentResult.success();
+    }
+}
+
+public class PaymentResult {
+    private final boolean successful;
+
+    private PaymentResult(boolean successful) {
+        this.successful = successful;
+    }
+
+    public static PaymentResult success() {
+        return new PaymentResult(true);
+    }
+
+    public boolean isSuccessful() {
+        return successful;
+    }
+}
+~~~
+
+The client can use either implementation:
+
+~~~java
+PaymentGateway gateway = new UpiGateway();
+CheckoutService checkout = new CheckoutService(gateway);
+PaymentResult result = checkout.checkout(new BigDecimal("500.00"));
+~~~
+
+The checkout flow does not change when the chosen gateway changes. In Spring Boot, dependency injection can supply the selected implementation.
+
+**Abstraction vs encapsulation — frequently asked comparison**
+
+| Point | Abstraction | Encapsulation |
+|---|---|---|
+| Main purpose | Reduce complexity by exposing essential behavior | Protect state and control mutation |
+| Focus | What an object does | How its state is accessed/changed |
+| Common Java mechanisms | Interfaces, abstract classes | Classes, private fields, controlled methods |
+| Example | PaymentGateway.pay() hides provider workflow from checkout | BankAccount.withdraw() protects balance rules |
+| Main benefit | Low coupling to implementation details | Valid state and controlled access |
+
+They work together: an interface can provide an abstraction, while its implementation class uses encapsulation to protect its own state.
+
+**Interview answer — “Why abstraction? What are you hiding and from whom?”**
+
+“Abstraction lets a caller depend on a simple contract rather than the implementation workflow. For example, checkout calls PaymentGateway.pay(). It does not need to know how UPI authentication, provider APIs or response mapping work. Those details are hidden from the calling module and remain inside the concrete gateway implementation. This reduces coupling and makes it easier to switch providers or test with a mock. It is not security-based hiding; it is complexity and dependency management.”
+
+### 3.3 Inheritance
+
+**Definition:** Inheritance allows a class to acquire and specialize accessible behavior from another class. It represents an **is-a** relationship.
+
+~~~java
+class Employee {
+    protected String name;
+
+    Employee(String name) {
+        this.name = name;
+    }
+
+    void work() {
+        System.out.println(name + " is working");
+    }
+}
+
+class Developer extends Employee {
+    Developer(String name) {
+        super(name);
+    }
+
+    void writeCode() {
+        System.out.println(name + " is writing code");
+    }
+}
+
+Employee employee = new Developer("Asha");
+employee.work();
+~~~
+
+Key points:
+- Java supports single inheritance of classes: a class can extend only one class.
+- A class can implement multiple interfaces.
+- Constructors are not inherited; a subclass constructor invokes a superclass constructor.
+- Private members are not directly accessible in a subclass.
+- Use super to refer to superclass members or invoke its constructor.
+- Use inheritance only when the subtype genuinely satisfies the parent type's contract.
+
+Do not extend a class only to reuse a few methods. Inheritance creates stronger dependency between parent and child. Prefer composition when an object has/uses another object.
+
+### 3.4 Polymorphism
+
+**Definition:** Polymorphism means using a common parent type or interface while the actual object determines which overridden behavior runs.
+
+~~~java
+interface NotificationSender {
+    void send(String message);
+}
+
+class EmailSender implements NotificationSender {
+    public void send(String message) {
+        System.out.println("Email: " + message);
+    }
+}
+
+class SmsSender implements NotificationSender {
+    public void send(String message) {
+        System.out.println("SMS: " + message);
+    }
+}
+
+NotificationSender sender = new EmailSender();
+sender.send("Order placed"); // EmailSender implementation runs
+
+sender = new SmsSender();
+sender.send("Order shipped"); // SmsSender implementation runs
+~~~
+
+Benefits: calling code depends on a stable contract, implementations can be substituted, and new implementations can be introduced with less change to existing callers.
+
+Two commonly discussed forms:
+- **Compile-time polymorphism:** method overloading; compiler chooses a method based on declared argument types and overload rules.
+- **Runtime polymorphism:** method overriding; JVM dispatches an instance method based on the actual object.
+
+Important traps:
+- Reference type controls which members are accessible at compile time.
+- Runtime object controls the overridden instance method implementation.
+- Fields are hidden, not overridden.
+- Static methods are hidden, not dynamically overridden.
+- Private methods are not overridden.
+
+### 3.5 Composition vs inheritance
+
+- Inheritance: Developer is an Employee.
+- Composition: Order has a PaymentGateway or OrderService uses an OrderRepository.
+
+Use composition when behavior is supplied by a collaborator. It is generally easier to replace, mock and combine collaborators than to change a rigid class hierarchy.
+
+~~~java
+class OrderService {
+    private final PaymentGateway paymentGateway;
+
+    OrderService(PaymentGateway paymentGateway) {
+        this.paymentGateway = paymentGateway;
+    }
+
+    void placeOrder(BigDecimal amount) {
+        PaymentResult result = paymentGateway.pay(amount);
+        if (!result.isSuccessful()) {
+            throw new IllegalStateException("Payment failed");
+        }
+    }
+}
+~~~
+
+### 3.6 SOLID principles — explained using an Order example
+
+SOLID is a set of five object-oriented design principles that help create code that is easier to maintain, extend, test and change. They are design guidelines, not rigid laws. We will use an order-processing application as the running example.
+
+#### S — Single Responsibility Principle (SRP)
+
+**Definition:** A class should have one responsibility, or more precisely, one primary reason to change.
+
+**Problem — one class doing everything**
+
+~~~java
+class Order {
+    void calculateTotal() {
+        // calculate item totals, tax and discount
+    }
+
+    void saveToDatabase() {
+        // SQL/JPA persistence logic
+    }
+
+    void sendConfirmationEmail() {
+        // SMTP/email provider logic
+    }
+
+    void generateInvoicePdf() {
+        // PDF generation logic
+    }
+}
+~~~
+
+This Order class changes when pricing rules change, database technology changes, email provider changes or invoice layout changes. It has multiple reasons to change.
+
+**Improved design — separate responsibilities**
+
+~~~java
+class Order {
+    private final List<OrderItem> items;
+
+    Order(List<OrderItem> items) {
+        this.items = List.copyOf(items);
+    }
+
+    BigDecimal calculateSubtotal() {
+        return items.stream()
+            .map(OrderItem::lineTotal)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+}
+
+class OrderRepository {
+    void save(Order order) {
+        // Database persistence only
+    }
+}
+
+class OrderEmailService {
+    void sendConfirmation(Order order) {
+        // Email notification only
+    }
+}
+
+class InvoiceService {
+    byte[] generatePdf(Order order) {
+        // Invoice/PDF generation only
+        return new byte[0];
+    }
+}
+~~~
+
+Order owns order data and order-related calculation. Persistence, email and PDF generation have separate owners.
+
+**Interview point:** SRP does not mean one method per class. It means grouping related responsibilities and separating responsibilities that change for different reasons.
+
+#### O — Open/Closed Principle (OCP)
+
+**Definition:** Software entities should be open for extension but closed for modification. We should be able to add behavior without repeatedly editing stable, tested business logic.
+
+**Problem — growing if/else logic**
+
+~~~java
+class OrderService {
+    BigDecimal applyDiscount(String customerType, BigDecimal total) {
+        if ("REGULAR".equals(customerType)) {
+            return total.multiply(new BigDecimal("0.05"));
+        } else if ("PREMIUM".equals(customerType)) {
+            return total.multiply(new BigDecimal("0.10"));
+        }
+        return BigDecimal.ZERO;
+    }
+}
+~~~
+
+Every new customer type requires modifying this method. The conditional can keep growing.
+
+**Improved design — introduce an extension point**
+
+~~~java
+interface DiscountPolicy {
+    BigDecimal discountFor(BigDecimal subtotal);
+}
+
+class RegularDiscount implements DiscountPolicy {
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return subtotal.multiply(new BigDecimal("0.05"));
+    }
+}
+
+class PremiumDiscount implements DiscountPolicy {
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return subtotal.multiply(new BigDecimal("0.10"));
+    }
+}
+
+class NoDiscount implements DiscountPolicy {
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return BigDecimal.ZERO;
+    }
+}
+
+class OrderPricingService {
+    BigDecimal finalAmount(BigDecimal subtotal, DiscountPolicy policy) {
+        BigDecimal discount = policy.discountFor(subtotal);
+        return subtotal.subtract(discount);
+    }
+}
+~~~
+
+To add a festival discount, create another DiscountPolicy implementation. OrderPricingService can continue using the same abstraction.
+
+~~~java
+class FestivalDiscount implements DiscountPolicy {
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return subtotal.multiply(new BigDecimal("0.15"));
+    }
+}
+~~~
+
+**Interview point:** OCP does not mean never modify code. It means design likely variation points behind abstractions so adding a supported behavior usually means adding an implementation rather than rewriting stable logic.
+
+#### L — Liskov Substitution Principle (LSP)
+
+**Definition:** An object of a subtype must be usable wherever its parent type is expected without breaking correctness or violating the parent's promised behavior.
+
+In simple words: if PremiumDiscount implements DiscountPolicy, the caller should be able to use it wherever a DiscountPolicy is expected and still trust the contract.
+
+**Discount contract:** discount must be non-null, non-negative and no greater than the subtotal. Every implementation must honor that contract.
+
+~~~java
+interface DiscountPolicy {
+    // Contract: for a non-negative subtotal, return 0 <= discount <= subtotal
+    BigDecimal discountFor(BigDecimal subtotal);
+}
+
+class PercentageDiscount implements DiscountPolicy {
+    private final BigDecimal percentage;
+
+    PercentageDiscount(BigDecimal percentage) {
+        if (percentage == null || percentage.signum() < 0
+                || percentage.compareTo(BigDecimal.ONE) > 0) {
+            throw new IllegalArgumentException("Percentage must be between 0 and 1");
+        }
+        this.percentage = percentage;
+    }
+
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return subtotal.multiply(percentage);
+    }
+}
+
+class NoDiscount implements DiscountPolicy {
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return BigDecimal.ZERO;
+    }
+}
+~~~
+
+Both implementations satisfy the contract. A broken implementation that returns a discount larger than the subtotal violates it:
+
+~~~java
+class BrokenDiscount implements DiscountPolicy {
+    public BigDecimal discountFor(BigDecimal subtotal) {
+        return subtotal.add(new BigDecimal("100")); // violates the contract
+    }
+}
+~~~
+
+A caller that trusts the contract could calculate a negative payable amount. The problem is not merely inheritance syntax; the subtype breaks behavior promised by the abstraction.
+
+**Interview point:** Subclasses should not strengthen preconditions, weaken postconditions or violate expected invariants. Prefer composition or a different abstraction if a subtype cannot honor the parent's contract.
+
+#### I — Interface Segregation Principle (ISP)
+
+**Definition:** Clients should not be forced to depend on methods they do not use. Prefer small, focused interfaces over one large interface that mixes unrelated capabilities.
+
+**Problem — a fat interface**
+
+~~~java
+interface OrderOperations {
+    void createOrder(Order order);
+    Order findOrder(long id);
+    void cancelOrder(long id);
+    byte[] exportToPdf(long id);
+    void sendEmail(long id);
+}
+~~~
+
+A read-only reporting component may only need findOrder, but it is forced to depend on create, cancel, export and email operations too.
+
+**Improved design — split by client capability**
+
+~~~java
+interface OrderReader {
+    Order findOrder(long id);
+}
+
+interface OrderWriter {
+    void createOrder(Order order);
+    void cancelOrder(long id);
+}
+
+interface OrderExporter {
+    byte[] exportToPdf(long id);
+}
+
+interface OrderNotifier {
+    void sendConfirmation(long id);
+}
+~~~
+
+A reporting service depends only on what it uses:
+
+~~~java
+class OrderReportService {
+    private final OrderReader orderReader;
+
+    OrderReportService(OrderReader orderReader) {
+        this.orderReader = orderReader;
+    }
+
+    void printOrder(long id) {
+        Order order = orderReader.findOrder(id);
+        System.out.println(order);
+    }
+}
+~~~
+
+A concrete repository can implement both OrderReader and OrderWriter; a PDF service implements OrderExporter. One class may implement multiple focused interfaces when appropriate.
+
+**Interview point:** ISP is about the needs of the client, not about making every interface tiny. Group methods that naturally belong together for the same consumers.
+
+#### D — Dependency Inversion Principle (DIP)
+
+**Definition:** High-level business policy should not depend directly on low-level implementation details. Both should depend on abstractions. Details should implement those abstractions.
+
+**Problem — high-level service tightly coupled to concrete classes**
+
+~~~java
+class OrderService {
+    private final MySqlOrderRepository repository =
+        new MySqlOrderRepository();
+
+    private final SmtpEmailSender emailSender =
+        new SmtpEmailSender();
+
+    void placeOrder(Order order) {
+        repository.save(order);
+        emailSender.send(order);
+    }
+}
+~~~
+
+OrderService directly creates concrete infrastructure classes. Replacing MySQL with another database or SMTP with another provider requires changing the high-level service. Unit testing also becomes harder.
+
+**Improved design — depend on interfaces and inject implementations**
+
+~~~java
+interface OrderRepository {
+    void save(Order order);
+}
+
+interface OrderNotifier {
+    void notifyOrderPlaced(Order order);
+}
+
+class OrderService {
+    private final OrderRepository repository;
+    private final OrderNotifier notifier;
+
+    OrderService(OrderRepository repository, OrderNotifier notifier) {
+        this.repository = repository;
+        this.notifier = notifier;
+    }
+
+    void placeOrder(Order order) {
+        repository.save(order);
+        notifier.notifyOrderPlaced(order);
+    }
+}
+
+class JpaOrderRepository implements OrderRepository {
+    public void save(Order order) {
+        // Persist using JPA
+    }
+}
+
+class EmailOrderNotifier implements OrderNotifier {
+    public void notifyOrderPlaced(Order order) {
+        // Send email
+    }
+}
+~~~
+
+The application composition root (or Spring dependency injection container) supplies JpaOrderRepository and EmailOrderNotifier. OrderService only knows the interfaces.
+
+**Interview point:** Dependency Injection (DI) is a technique for supplying dependencies; DIP is the design principle that recommends depending on abstractions. DI helps implement DIP, but the two terms are not identical.
+
+### 3.7 SOLID — quick revision table
+
+| Principle | Main question | Order example |
+|---|---|---|
+| SRP | Does this class have unrelated reasons to change? | Separate order data, persistence, email and PDF responsibilities |
+| OCP | Can I add a variation without rewriting stable logic? | Add a new DiscountPolicy implementation |
+| LSP | Can every implementation safely replace the abstraction? | Every discount must obey the discount contract |
+| ISP | Does this client depend on methods it never uses? | Separate reader, writer, exporter and notifier interfaces |
+| DIP | Does business logic depend on concrete infrastructure? | Inject repository/notifier interfaces into OrderService |
+
+### 3.8 Common OOP interview follow-ups
+
+**Q: Is abstraction possible without encapsulation?**  
+Yes. An interface can expose an abstraction even if an implementation has poor encapsulation. Good object-oriented design generally uses both: abstraction controls what callers depend on; encapsulation controls access to internal state.
+
+**Q: Is encapsulation the same as data hiding?**  
+They are closely related, but not identical in emphasis. Encapsulation bundles state and behavior and controls access; data hiding is the restriction of direct access to implementation details. Private supports data hiding, while meaningful methods enforce the class's rules.
+
+**Q: Can abstraction be achieved without an interface?**  
+Yes. Abstract classes and well-designed public APIs can also expose essential behavior while hiding implementation complexity. Interfaces are especially useful when multiple unrelated implementations should satisfy the same contract.
+
+**Q: Is an abstract class an abstraction?**  
+Yes. It can define a common contract and partial implementation. It can also hold shared state and constructors.
+
+**Q: Can we achieve runtime polymorphism without inheritance?**  
+Yes, through interface implementation. A class implements an interface and can be used through that interface reference.
+
+**Q: Why prefer composition over inheritance?**  
+Composition keeps collaborators replaceable and avoids fragile parent-child coupling. Inheritance is appropriate when the subtype genuinely satisfies the parent contract.
+
+**Q: Does private make a class thread-safe?**  
+No. Private restricts access at the language level; it does not prevent race conditions between methods or threads. Thread safety needs synchronization, immutability, confinement or other concurrency controls.
+
+**Q: How do OOP and SOLID relate?**  
+OOP provides mechanisms such as classes, interfaces, encapsulation and polymorphism. SOLID provides design guidance for using those mechanisms to keep dependencies and responsibilities manageable.
+
+**Quick revision:** Encapsulation protects valid state; abstraction hides implementation complexity from callers; inheritance models a valid is-a relationship; polymorphism allows interchangeable implementations; SOLID helps structure types and dependencies for change.
 ---
 
 ## 4. Classes, Objects and Constructors
