@@ -177,7 +177,7 @@ Without the input copy, the constructor's caller could modify its original list.
 
 ### 3.2 Abstraction — what, why and from whom do we hide implementation?
 
-**Definition:** Abstraction exposes the essential behavior an object offers while hiding the internal steps and complexity used to perform it. Interfaces and abstract classes are common Java mechanisms.
+**Definition:** Abstraction is a process of hiding the implementation details from the user, only the functionality will be provided to the user. In other words, the user will have the information on what the object does instead of how it does it. In Java programming, abstraction is achieved using Abstract classes and interfaces
 
 **Why do we need abstraction?**
 
