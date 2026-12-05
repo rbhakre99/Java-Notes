@@ -86,12 +86,9 @@ Imagine an Order has a total amount and a status. If these fields are public, an
 
 Encapsulation moves those rules into the class that owns the data:
 
-1. **Protects invariants:** the object controls which states are valid (e.g. quantity must be positive; a cancelled order cannot be shipped).
-2. **Centralizes validation:** callers use meaningful operations such as addItem, cancel or markPaid rather than repeating checks.
-3. **Reduces coupling:** callers depend on public operations, not internal fields or data structures.
-4. **Allows implementation changes:** an internal ArrayList could become a HashMap without changing callers, provided the public contract remains stable.
-5. **Improves maintainability and testing:** rules have one owner and can be tested at the class boundary.
-6. **Can support safer concurrency:** controlled operations can later be synchronized or made atomic where required. Private alone does not make an object thread-safe.
+
+1. **Improves maintainability and testing:** rules have one owner and can be tested at the class boundary.
+2. **Can support safer concurrency:** controlled operations can later be synchronized or made atomic where required. Private alone does not make an object thread-safe.
 
 **Example — protect a bank account balance**
 
