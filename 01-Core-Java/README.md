@@ -767,8 +767,6 @@ A constructor initializes an object. It has the class name and no return type. C
 - In traditional Java syntax, this()/super() must be first constructor statement. Check target JDK version for newer flexible constructor-body rules.
 - Constructor can be private, throw exceptions and be overloaded; it cannot be static, final or abstract.
 
-Initialization, simplified: class initialization (static fields/blocks) happens once; object memory is allocated and fields receive defaults; superclass construction runs; instance field initializers and initializer blocks run in textual order; constructor body runs.
-
 Constructor vs method: constructor initializes an instance and has no return type; method implements behavior and has a return type (possibly void).
 
 **Follow-ups:** private constructors support factories/singletons; copy constructors are user-defined; constructors cannot be called like ordinary methods; abstract classes can have constructors.
